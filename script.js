@@ -29,10 +29,8 @@
     status.classList.toggle('error', error);
   }
 
-  if (!endpoint) {
-    button.disabled = true;
-    showStatus('Приём заявок сейчас недоступен.', true);
-  }
+  button.disabled = !endpoint;
+  if (!endpoint) showStatus('Приём заявок сейчас недоступен.', true);
 
   form.addEventListener('submit', async event => {
     event.preventDefault();

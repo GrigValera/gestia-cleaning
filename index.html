@@ -76,7 +76,7 @@
           <p>Выберите услугу и оставьте контакт. Мы уточним объём работ, стоимость и время выезда.</p>
         </div>
         <div class="booking-panel">
-          <form class="request-form" id="lead-form">
+          <form class="request-form" id="lead-form" method="post">
             <div class="form-title"><h3>Детали уборки</h3></div>
             <label>Какая уборка нужна?
               <select name="service" id="service-select" required>
@@ -99,7 +99,7 @@
             <label>Комментарий <textarea name="comment" rows="3" maxlength="1000"></textarea></label>
             <div class="honeypot" aria-hidden="true"><label>Оставьте пустым <input name="website" tabindex="-1" autocomplete="off"></label></div>
             <label class="consent"><input name="consent" type="checkbox" required> <span>Согласен на обработку данных для ответа на заявку.</span></label>
-            <button class="button button-dark submit-button" type="submit">Отправить заявку</button>
+            <button class="button button-dark submit-button" type="submit" disabled>Отправить заявку</button>
             <div class="form-result" id="form-result" role="status" aria-live="polite"></div>
           </form>
         </div>
