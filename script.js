@@ -20,57 +20,59 @@
   const date = new Date();
   form.elements.date.min = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 
-  const list = document.querySelector('#plans-list');
   const status = document.querySelector('#form-result');
-  const storageKey = 'gestia.cleaning-plans.v1';
-  const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long' });
-  function readPlans() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
-      return Array.isArray(saved) ? saved.filter(plan => plan && typeof plan.id === 'string' &&
-        typeof plan.service === 'string' && typeof plan.slot === 'string' && typeof plan.area === 'string' &&
-        typeof plan.date === 'string' && Number.isFinite(Date.parse(plan.date))) : [];
-    } catch { return []; }
+  const button = form.querySelector('[type="submit"]');
+  const endpoint = window.GESTIA_CONFIG?.leadEndpoint?.trim();
+
+  function showStatus(message, error = false) {
+    status.textContent = message;
+    status.classList.toggle('error', error);
   }
-  function savePlans(plans) {
-    try { localStorage.setItem(storageKey, JSON.stringify(plans)); return true; }
-    catch { status.textContent = 'Не удалось сохранить план. Разрешите браузеру хранить данные сайта и попробуйте снова.'; return false; }
+
+  if (!endpoint) {
+    button.disabled = true;
+    showStatus('Приём заявок сейчас недоступен.', true);
   }
-  function render() {
-    const plans = readPlans();
-    list.closest('section').hidden = plans.length === 0;
-    list.replaceChildren(...plans.map(plan => {
-      const row = document.createElement('li');
-      const title = document.createElement('strong');
-      title.textContent = plan.service;
-      const details = document.createElement('span');
-      details.textContent = plan.area + ' м² · ' + dateFormat.format(new Date(plan.date + 'T12:00')) + ' · ' + plan.slot;
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.textContent = 'Удалить';
-      remove.setAttribute('aria-label', 'Удалить план: ' + plan.service);
-      remove.addEventListener('click', () => {
-        if (!savePlans(readPlans().filter(item => item.id !== plan.id))) return;
-        render();
-        status.textContent = 'План удалён.';
-        form.querySelector('button').focus({ preventScroll: true });
-      });
-      row.append(title, details, remove);
-      return row;
-    }));
-  }
-  form.addEventListener('submit', event => {
+
+  form.addEventListener('submit', async event => {
     event.preventDefault();
-    const { service, date, slot, area } = Object.fromEntries(new FormData(form));
-    const plans = readPlans();
-    if (plans.some(item => item.service === service && item.date === date && item.slot === slot && item.area === area)) {
-      status.textContent = 'Такой план уже сохранён.'; return;
+    if (!endpoint || button.disabled) return;
+    const lead = Object.fromEntries(new FormData(form));
+    lead.name = lead.name.trim();
+    lead.phone = lead.phone.trim();
+    if (!lead.name) {
+      showStatus('Укажите имя.', true);
+      form.elements.name.focus();
+      return;
     }
-    const id = crypto.randomUUID();
-    if (!savePlans([{ id, service, date, slot, area }, ...plans].slice(0, 20))) return;
-    status.textContent = 'План сохранён. Вы найдёте его ниже.';
-    render();
+    if (lead.phone.replace(/\D/g, '').length < 10) {
+      showStatus('Укажите телефон с кодом страны или города.', true);
+      form.elements.phone.focus();
+      return;
+    }
+    lead.consent = form.elements.consent.checked;
+    button.disabled = true;
+    button.textContent = 'Отправляем заявку…';
+    showStatus('Отправляем заявку…');
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(lead),
+        signal: AbortSignal.timeout(15000)
+      });
+      if (response.status === 429) {
+        showStatus('Слишком много попыток. Повторите через минуту.', true);
+        return;
+      }
+      if (!response.ok || (await response.json()).ok !== true) throw new Error('No delivery confirmation');
+      form.reset();
+      showStatus('Заявка отправлена. Мы свяжемся с вами, чтобы уточнить детали.');
+    } catch {
+      showStatus('Не удалось подтвердить отправку. Проверьте связь и повторите попытку.', true);
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Отправить заявку';
+    }
   });
-  window.addEventListener('storage', event => { if (event.key === storageKey) render(); });
-  render();
 })();

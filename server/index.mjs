@@ -17,7 +17,7 @@ function validLead(lead) {
   if (!lead.name.trim() || !lead.service.trim() || lead.phone.replace(/\D/g, '').length < 10) return false;
   if (lead.name.length > 80 || lead.phone.length > 40 || lead.service.length > 100 || lead.consent !== true) return false;
   if (lead.website) return false;
-  for (const [key, max] of [['location', 180], ['comment', 1000], ['email', 200], ['area', 6], ['date', 10]]) {
+  for (const [key, max] of [['location', 180], ['comment', 1000], ['email', 200], ['area', 6], ['date', 10], ['slot', 20]]) {
     if (lead[key] != null && (!text(key) || lead[key].length > max)) return false;
   }
   if (lead.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)) return false;
@@ -33,6 +33,7 @@ function leadText(lead) {
     `Услуга: ${lead.service}`,
     lead.area && `Площадь: ${lead.area} м²`,
     lead.date && `Дата: ${lead.date}`,
+    lead.slot && `Время: ${lead.slot}`,
     lead.location && `Район/адрес: ${lead.location}`,
     lead.comment && `Комментарий: ${lead.comment}`,
     lead.contactMethod && `Способ связи: ${lead.contactMethod}`,
@@ -58,7 +59,7 @@ async function dispatch(lead) {
       body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text: leadText(lead) }),
       signal: AbortSignal.timeout(8000)
     });
-    if (!response.ok) throw new Error(`Telegram: HTTP ${response.status}`);
+    if (!response.ok || (await response.json()).ok !== true) throw new Error('Telegram rejected the request');
     return 'Telegram';
   })());
   return Promise.allSettled(jobs);
@@ -100,12 +101,12 @@ const server = createServer(async (req, res) => {
     const result = await dispatch(lead);
     const failures = result.filter(item => item.status === 'rejected');
     if (failures.length) {
-      console.error('Lead delivery failed:', failures.map(item => item.reason?.message || 'unknown'));
+      console.error('Lead delivery failed');
       return send(502, { error: 'Delivery failed' });
     }
     send(200, { ok: true });
-  } catch (error) {
-    console.error('Lead request failed:', error.message);
+  } catch {
+    console.error('Lead request could not be processed');
     send(400, { error: 'Invalid request' });
   }
 });
