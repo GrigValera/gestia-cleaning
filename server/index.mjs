@@ -1,7 +1,20 @@
 import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { sendLeadMail } from './mail.mjs';
 
 const port = Number(process.env.PORT || 8787);
 const allowedOrigin = process.env.ALLOWED_ORIGIN || '';
+const publicPath = process.env.PUBLIC_PATH || '';
+const smtpConfigured = Boolean(process.env.LEAD_SMTP_URL && process.env.LEAD_EMAIL_FROM);
+const assets = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
+  '/script.js': ['script.js', 'text/javascript; charset=utf-8'],
+  '/assets/favicon.svg': ['assets/favicon.svg', 'image/svg+xml'],
+  '/assets/hero.jpg': ['assets/hero.jpg', 'image/jpeg'],
+  '/assets/equipment.jpg': ['assets/equipment.jpg', 'image/jpeg'],
+  '/assets/team.jpg': ['assets/team.jpg', 'image/jpeg'],
+};
 const providers = [
   ['CRM', process.env.CRM_WEBHOOK_URL, process.env.CRM_BEARER_TOKEN],
   ['email', process.env.EMAIL_WEBHOOK_URL, process.env.EMAIL_BEARER_TOKEN],
@@ -62,6 +75,7 @@ async function dispatch(lead) {
     if (!response.ok || (await response.json()).ok !== true) throw new Error('Telegram rejected the request');
     return 'Telegram';
   })());
+  if (smtpConfigured) jobs.push(sendLeadMail(leadText(lead)));
   return Promise.allSettled(jobs);
 }
 
@@ -72,8 +86,30 @@ const server = createServer(async (req, res) => {
   headers['Vary'] = 'Origin';
   const send = (status, data) => { res.writeHead(status, headers); res.end(JSON.stringify(data)); };
 
-  if (req.url === '/health' && req.method === 'GET') return send(200, { ok: true });
-  if (req.url !== '/api/leads') return send(404, { error: 'Not found' });
+  const pathname = new URL(req.url, 'http://localhost').pathname;
+  if (publicPath && pathname === publicPath && req.method === 'GET') {
+    res.writeHead(308, { Location: publicPath + '/' });
+    return res.end();
+  }
+  const path = publicPath && pathname.startsWith(publicPath + '/') ? pathname.slice(publicPath.length) : pathname;
+  if (req.method === 'GET' && path === '/health') return send(200, { ok: true });
+  if (req.method === 'GET' && path === '/config.js') {
+    const enabled = Boolean(providers.length || telegramConfigured || smtpConfigured);
+    const config = { leadEndpoint: enabled ? 'api/leads' : '' };
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end('window.GESTIA_CONFIG = Object.freeze(' + JSON.stringify(config) + ');');
+  }
+  if (req.method === 'GET' && Object.hasOwn(assets, path)) {
+    const [file, mime] = assets[path];
+    try {
+      const bytes = await readFile(new URL('../' + file, import.meta.url));
+      res.writeHead(200, { 'Content-Type': mime, 'X-Content-Type-Options': 'nosniff' });
+      return res.end(bytes);
+    } catch {
+      return send(404, { error: 'Not found' });
+    }
+  }
+  if (path !== '/api/leads') return send(404, { error: 'Not found' });
   if (req.method === 'OPTIONS') {
     if (allowedOrigin && origin !== allowedOrigin) return send(403, { error: 'Origin denied' });
     res.writeHead(204, { ...headers, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' });
@@ -81,7 +117,7 @@ const server = createServer(async (req, res) => {
   }
   if (req.method !== 'POST') return send(405, { error: 'Method not allowed' });
   if (!allowedOrigin || origin !== allowedOrigin) return send(403, { error: 'Origin denied' });
-  if (!providers.length && !telegramConfigured) return send(503, { error: 'No delivery channel configured' });
+  if (!providers.length && !telegramConfigured && !smtpConfigured) return send(503, { error: 'No delivery channel configured' });
 
   const ip = req.socket.remoteAddress || 'unknown';
   const now = Date.now();
