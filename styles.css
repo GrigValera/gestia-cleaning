@@ -11,3 +11,54 @@
 @media (max-width: 600px) {
   .footer-main .footer-contacts { grid-column: 1 / -1; }
 }
+
+.icon-library {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.icon {
+  display: block;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.brand-mark .icon,
+.service-icon .icon,
+.image-badge .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.image-badge .icon { margin-bottom: 12px; }
+
+.button { gap: 14px; }
+.button .icon, .text-link .icon, .hero-scroll .icon { width: 16px; height: 16px; }
+.submit-button { justify-content: center; min-height: 50px; text-align: center; }
+.submit-button:disabled { opacity: .75; cursor: default; transform: none; box-shadow: none; }
+
+.service-bottom a {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid #c9d8c6;
+  border-radius: 50%;
+}
+
+.service-bottom a:hover { background: #e3eee1; }
+.hero h1 { font-size: clamp(42px, 7.5vw, 91px); }
+
+@media (max-width: 600px) {
+  .hero h1 { font-size: clamp(37px, 10.6vw, 63px); }
+}
+
+@media (max-width: 850px) {
+  .image-badge { right: 12px; }
+}
