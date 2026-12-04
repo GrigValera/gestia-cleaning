@@ -20,7 +20,7 @@
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
     <symbol id="icon-feather" viewBox="0 0 24 24">
-      <path d="M4 20l10-10m-6 6v-3a8 8 0 0 1 8-8h3v3a8 8 0 0 1-8 8H8zm4 0 3-3"/>
+      <path d="M3.5 20.5 15 9m-7.8 7.8v-3a8.9 8.9 0 0 1 8.9-8.9H20V8a8.9 8.9 0 0 1-8.9 8.9H7.2m4.3-4.3h4.9m-2.5-2.4V7.8"/>
     </symbol>
     <symbol id="icon-next" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
     <symbol id="icon-down" viewBox="0 0 24 24"><path d="M12 4v15m-6-6 6 6 6-6"/></symbol>
@@ -102,7 +102,7 @@
               <label>Площадь, м² <input name="area" type="number" min="1" max="5000" inputmode="numeric" required placeholder="Например, 65"></label>
               <label>Желаемая дата <input name="date" type="date" id="preferred-date" required></label>
             </div>
-            <label>Время <select name="slot" required><option value="">Выберите интервал</option><option>09:00–12:00</option><option>12:00–15:00</option><option>15:00–18:00</option></select></label>
+            <label>Удобное время <small class="optional">необязательно</small><input name="slot" type="text" maxlength="40" placeholder="Например, после 18:30"></label>
             <div class="form-row">
               <label>Имя <input name="name" autocomplete="name" maxlength="80" required></label>
               <label>Телефон <input name="phone" type="tel" autocomplete="tel" maxlength="40" required></label>
