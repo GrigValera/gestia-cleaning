@@ -1,17 +1,36 @@
 import { spawn } from 'node:child_process';
 
 const recipient = 'rahmanov1967@atomicmail.io';
+const subject = 'Новая заявка — Гестия';
 
 export async function sendResendLeadMail(message, { sender, apiKey }) {
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: sender, to: [recipient], subject: 'Новая заявка — Гестия', text: message }),
+    body: JSON.stringify({ from: sender, to: [recipient], subject, text: message }),
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new Error('Email not accepted');
   const { id } = await response.json();
   if (typeof id !== 'string' || !id) throw new Error('Email not accepted');
+  return 'email';
+}
+
+export async function sendBrevoLeadMail(message, { sender, apiKey }) {
+  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sender: { name: 'Гестия', email: sender },
+      to: [{ email: recipient }],
+      subject,
+      textContent: message,
+    }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error('Email not accepted');
+  const { messageId } = await response.json();
+  if (typeof messageId !== 'string' || !messageId) throw new Error('Email not accepted');
   return 'email';
 }
 
