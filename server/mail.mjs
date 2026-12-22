@@ -2,6 +2,19 @@ import { spawn } from 'node:child_process';
 
 const recipient = 'rahmanov1967@atomicmail.io';
 
+export async function sendResendLeadMail(message, { sender, apiKey }) {
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: sender, to: [recipient], subject: 'Новая заявка — Гестия', text: message }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error('Email not accepted');
+  const { id } = await response.json();
+  if (typeof id !== 'string' || !id) throw new Error('Email not accepted');
+  return 'email';
+}
+
 export async function sendLeadMail(message) {
   const sender = process.env.LEAD_EMAIL_FROM;
   const smtpUrl = new URL(process.env.LEAD_SMTP_URL);

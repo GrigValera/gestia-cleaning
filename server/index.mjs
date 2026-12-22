@@ -1,11 +1,14 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { sendLeadMail } from './mail.mjs';
+import { sendLeadMail, sendResendLeadMail } from './mail.mjs';
 
 const port = Number(process.env.PORT || 8787);
 const allowedOrigin = process.env.ALLOWED_ORIGIN || '';
 const publicPath = process.env.PUBLIC_PATH || '';
-const smtpConfigured = Boolean(process.env.LEAD_SMTP_URL && process.env.LEAD_EMAIL_FROM);
+const resend = { apiKey: process.env.LEAD_RESEND_API_KEY?.trim(), sender: process.env.LEAD_RESEND_FROM?.trim() };
+if (Boolean(resend.apiKey) !== Boolean(resend.sender)) throw new Error('Configure both LEAD_RESEND_API_KEY and LEAD_RESEND_FROM');
+const resendConfigured = Boolean(resend.apiKey);
+const smtpConfigured = !resendConfigured && Boolean(process.env.LEAD_SMTP_URL && process.env.LEAD_EMAIL_FROM);
 const assets = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
@@ -17,7 +20,7 @@ const assets = {
 };
 const providers = [
   ['CRM', process.env.CRM_WEBHOOK_URL, process.env.CRM_BEARER_TOKEN],
-  ['email', process.env.EMAIL_WEBHOOK_URL, process.env.EMAIL_BEARER_TOKEN],
+  ['email', resendConfigured ? undefined : process.env.EMAIL_WEBHOOK_URL, process.env.EMAIL_BEARER_TOKEN],
   ['SMS', process.env.SMS_WEBHOOK_URL, process.env.SMS_BEARER_TOKEN]
 ].filter(([, url]) => url);
 const telegramConfigured = Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
@@ -75,6 +78,7 @@ async function dispatch(lead) {
     if (!response.ok || (await response.json()).ok !== true) throw new Error('Telegram rejected the request');
     return 'Telegram';
   })());
+  if (resendConfigured) jobs.push(sendResendLeadMail(leadText(lead), resend));
   if (smtpConfigured) jobs.push(sendLeadMail(leadText(lead)));
   return Promise.allSettled(jobs);
 }
@@ -94,7 +98,7 @@ const server = createServer(async (req, res) => {
   const path = publicPath && pathname.startsWith(publicPath + '/') ? pathname.slice(publicPath.length) : pathname;
   if (req.method === 'GET' && path === '/health') return send(200, { ok: true });
   if (req.method === 'GET' && path === '/config.js') {
-    const enabled = Boolean(providers.length || telegramConfigured || smtpConfigured);
+    const enabled = Boolean(providers.length || telegramConfigured || smtpConfigured || resendConfigured);
     const config = { leadEndpoint: enabled ? 'api/leads' : '' };
     res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end('window.GESTIA_CONFIG = Object.freeze(' + JSON.stringify(config) + ');');
@@ -117,7 +121,7 @@ const server = createServer(async (req, res) => {
   }
   if (req.method !== 'POST') return send(405, { error: 'Method not allowed' });
   if (!allowedOrigin || origin !== allowedOrigin) return send(403, { error: 'Origin denied' });
-  if (!providers.length && !telegramConfigured && !smtpConfigured) return send(503, { error: 'No delivery channel configured' });
+  if (!providers.length && !telegramConfigured && !smtpConfigured && !resendConfigured) return send(503, { error: 'No delivery channel configured' });
 
   const ip = req.socket.remoteAddress || 'unknown';
   const now = Date.now();

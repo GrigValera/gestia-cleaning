@@ -1,0 +1,10 @@
+{
+  "name": "gestia-cleaning",
+  "private": true,
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "start": "node server/index.mjs"
+  }
+}
