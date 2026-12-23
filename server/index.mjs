@@ -4,6 +4,15 @@ import { sendBrevoLeadMail, sendLeadMail, sendResendLeadMail } from './mail.mjs'
 
 const port = Number(process.env.PORT || 8787);
 const allowedOrigin = process.env.ALLOWED_ORIGIN || '';
+const additionalLeadOrigin = process.env.ADDITIONAL_LEAD_ORIGIN?.trim();
+const allowedLeadOrigins = new Set([allowedOrigin, additionalLeadOrigin].filter(Boolean));
+const httpsLeadEndpoint = process.env.LEAD_HTTPS_ENDPOINT?.trim();
+if (httpsLeadEndpoint) {
+  const endpoint = new URL(httpsLeadEndpoint);
+  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw new Error('LEAD_HTTPS_ENDPOINT must be an absolute HTTPS URL without credentials, query or fragment');
+  }
+}
 const publicPath = process.env.PUBLIC_PATH || '';
 const resend = { apiKey: process.env.LEAD_RESEND_API_KEY?.trim(), sender: process.env.LEAD_RESEND_FROM?.trim() };
 if (Boolean(resend.apiKey) !== Boolean(resend.sender)) throw new Error('Configure both LEAD_RESEND_API_KEY and LEAD_RESEND_FROM');
@@ -28,6 +37,7 @@ const providers = [
   ['SMS', process.env.SMS_WEBHOOK_URL, process.env.SMS_BEARER_TOKEN]
 ].filter(([, url]) => url);
 const telegramConfigured = Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
+const localDeliveryConfigured = Boolean(providers.length || telegramConfigured || smtpConfigured || emailApiConfigured);
 const hits = new Map();
 
 function validLead(lead) {
@@ -110,8 +120,9 @@ async function dispatch(lead) {
 
 const server = createServer(async (req, res) => {
   const origin = req.headers.origin || '';
+  const originAllowed = allowedLeadOrigins.has(origin);
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
-  if (allowedOrigin && origin === allowedOrigin) headers['Access-Control-Allow-Origin'] = allowedOrigin;
+  if (originAllowed) headers['Access-Control-Allow-Origin'] = origin;
   headers['Vary'] = 'Origin';
   const send = (status, data) => { res.writeHead(status, headers); res.end(JSON.stringify(data)); };
 
@@ -123,8 +134,7 @@ const server = createServer(async (req, res) => {
   const path = publicPath && pathname.startsWith(publicPath + '/') ? pathname.slice(publicPath.length) : pathname;
   if (req.method === 'GET' && path === '/health') return send(200, { ok: true });
   if (req.method === 'GET' && path === '/config.js') {
-    const enabled = Boolean(providers.length || telegramConfigured || smtpConfigured || emailApiConfigured);
-    const config = { leadEndpoint: enabled ? 'api/leads' : '' };
+    const config = { leadEndpoint: httpsLeadEndpoint || (localDeliveryConfigured ? 'api/leads' : '') };
     res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end('window.GESTIA_CONFIG = Object.freeze(' + JSON.stringify(config) + ');');
   }
@@ -140,13 +150,13 @@ const server = createServer(async (req, res) => {
   }
   if (path !== '/api/leads') return send(404, { error: 'Not found' });
   if (req.method === 'OPTIONS') {
-    if (allowedOrigin && origin !== allowedOrigin) return send(403, { error: 'Origin denied' });
+    if (allowedLeadOrigins.size && !originAllowed) return send(403, { error: 'Origin denied' });
     res.writeHead(204, { ...headers, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' });
     return res.end();
   }
   if (req.method !== 'POST') return send(405, { error: 'Method not allowed' });
-  if (!allowedOrigin || origin !== allowedOrigin) return send(403, { error: 'Origin denied' });
-  if (!providers.length && !telegramConfigured && !smtpConfigured && !emailApiConfigured) return send(503, { error: 'No delivery channel configured' });
+  if (!originAllowed) return send(403, { error: 'Origin denied' });
+  if (!localDeliveryConfigured) return send(503, { error: 'No delivery channel configured' });
 
   const ip = req.socket.remoteAddress || 'unknown';
   const now = Date.now();
