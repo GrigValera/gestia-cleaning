@@ -134,7 +134,7 @@ const server = createServer(async (req, res) => {
   const path = publicPath && pathname.startsWith(publicPath + '/') ? pathname.slice(publicPath.length) : pathname;
   if (req.method === 'GET' && path === '/health') return send(200, { ok: true });
   if (req.method === 'GET' && path === '/config.js') {
-    const config = { leadEndpoint: httpsLeadEndpoint || (localDeliveryConfigured ? 'api/leads' : '') };
+    const config = { leadEndpoint: httpsLeadEndpoint || localDeliveryConfigured ? 'api/leads' : '' };
     res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end('window.GESTIA_CONFIG = Object.freeze(' + JSON.stringify(config) + ');');
   }
@@ -156,7 +156,7 @@ const server = createServer(async (req, res) => {
   }
   if (req.method !== 'POST') return send(405, { error: 'Method not allowed' });
   if (!originAllowed) return send(403, { error: 'Origin denied' });
-  if (!localDeliveryConfigured) return send(503, { error: 'No delivery channel configured' });
+  if (!httpsLeadEndpoint && !localDeliveryConfigured) return send(503, { error: 'No delivery channel configured' });
 
   const ip = req.socket.remoteAddress || 'unknown';
   const now = Date.now();
@@ -173,6 +173,22 @@ const server = createServer(async (req, res) => {
     }
     const lead = JSON.parse(body);
     if (!validLead(lead)) return send(400, { error: 'Invalid lead' });
+    if (httpsLeadEndpoint) {
+      try {
+        const upstream = await fetch(httpsLeadEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: origin },
+          body: JSON.stringify(lead),
+          redirect: 'error',
+          signal: AbortSignal.timeout(12000),
+        });
+        if (upstream.status === 429) return send(429, { error: 'Too many requests' });
+        if (upstream.ok && (await upstream.json()).ok === true) return send(200, { ok: true });
+      } catch {
+        console.error('HTTPS lead handler unavailable');
+      }
+      return send(502, { error: 'Delivery failed' });
+    }
     const result = await dispatch(lead);
     const failures = result.filter(item => item.status === 'rejected');
     if (failures.length) {
